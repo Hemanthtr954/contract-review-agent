@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: contract-review-agent
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false   # Render will prompt you to enter this in the dashboard
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: contract-review-db
+          property: connectionString
+      - key: CONFIDENCE_THRESHOLD
+        value: "0.75"
+      - key: LLM_MODEL
+        value: "gpt-4o-mini"
+      - key: MAX_STAGE_RETRIES
+        value: "3"
+
+databases:
+  - name: contract-review-db
+    plan: free
+    databaseName: agent_framework
+    user: agent
