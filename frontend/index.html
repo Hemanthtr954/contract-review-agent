@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Contract Review Agent</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #1a1a1a; }
+  header { background: #1e293b; color: white; padding: 16px 32px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header span { background: #3b82f6; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+  .container { max-width: 1100px; margin: 32px auto; padding: 0 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .card { background: white; border-radius: 12px; border: 1px solid #e5e7eb; padding: 24px; }
+  .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 16px; color: #374151; }
+  .upload-area { border: 2px dashed #d1d5db; border-radius: 8px; padding: 32px; text-align: center; cursor: pointer; transition: border-color .2s; }
+  .upload-area:hover { border-color: #3b82f6; }
+  .upload-area input { display: none; }
+  .upload-area p { color: #6b7280; font-size: 14px; margin-top: 8px; }
+  .btn { background: #3b82f6; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500; transition: background .2s; }
+  .btn:hover { background: #2563eb; }
+  .btn:disabled { background: #9ca3af; cursor: not-allowed; }
+  .btn-sm { padding: 6px 14px; font-size: 13px; }
+  .btn-success { background: #10b981; }
+  .btn-success:hover { background: #059669; }
+  .btn-warn { background: #f59e0b; }
+  .btn-warn:hover { background: #d97706; }
+  .status-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; }
+  .status-pending { background: #fef3c7; color: #92400e; }
+  .status-running { background: #dbeafe; color: #1e40af; }
+  .status-awaiting_review { background: #fde8ff; color: #7e22ce; }
+  .status-completed { background: #d1fae5; color: #065f46; }
+  .status-failed, .status-dlq { background: #fee2e2; color: #991b1b; }
+  .review-item { border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+  .review-item .field { font-size: 12px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: .05em; }
+  .review-item .ai-value { margin: 8px 0; font-size: 14px; line-height: 1.5; }
+  .confidence-bar { height: 6px; border-radius: 3px; background: #e5e7eb; margin: 8px 0; overflow: hidden; }
+  .confidence-fill { height: 100%; border-radius: 3px; }
+  .confidence-low { background: #ef4444; }
+  .confidence-mid { background: #f59e0b; }
+  .confidence-high { background: #10b981; }
+  .review-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .correction-input { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 8px; font-size: 13px; margin-top: 8px; resize: vertical; }
+  .task-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f3f4f6; font-size: 14px; }
+  .task-row:last-child { border-bottom: none; }
+  .stage-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .stage-chip { font-size: 11px; background: #d1fae5; color: #065f46; padding: 2px 8px; border-radius: 4px; }
+  .report-box { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.7; white-space: pre-wrap; margin-top: 12px; }
+  .risk-badge { padding: 4px 12px; border-radius: 6px; font-size: 13px; font-weight: 600; }
+  .risk-LOW { background: #d1fae5; color: #065f46; }
+  .risk-MEDIUM { background: #fef3c7; color: #92400e; }
+  .risk-HIGH { background: #fee2e2; color: #991b1b; }
+  .risk-CRITICAL { background: #1a1a1a; color: white; }
+  .flag-row { padding: 10px 0; border-bottom: 1px solid #f3f4f6; font-size: 13px; }
+  .flag-row:last-child { border-bottom: none; }
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #e5e7eb; border-top-color: #3b82f6; border-radius: 50%; animation: spin .7s linear infinite; margin-right: 6px; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast { position: fixed; bottom: 24px; right: 24px; background: #1e293b; color: white; padding: 12px 20px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Contract Review Agent</h1>
+  <span>Fault-Tolerant Pipeline</span>
+</header>
+
+<div class="container">
+  <!-- Upload + Submit -->
+  <div class="card">
+    <h2>Upload Contract</h2>
+    <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+      <input type="file" id="fileInput" accept=".pdf,.txt,.md" onchange="handleFileSelect(event)" />
+      <div style="font-size:32px">📄</div>
+      <p id="fileName">Click to select a PDF or TXT contract</p>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:10px">
+      <button class="btn" id="uploadBtn" onclick="uploadAndRun()" disabled>Upload &amp; Start Review</button>
+    </div>
+    <div id="uploadStatus" style="margin-top:12px;font-size:13px;color:#6b7280"></div>
+  </div>
+
+  <!-- Active task status -->
+  <div class="card">
+    <h2>Pipeline Status</h2>
+    <div id="taskStatus">
+      <p style="color:#9ca3af;font-size:14px">No active task. Upload a contract to begin.</p>
+    </div>
+  </div>
+
+  <!-- Human Review Queue -->
+  <div class="card" style="grid-column:1/-1">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <h2 style="margin:0">Human Review Queue</h2>
+      <button class="btn btn-sm" onclick="loadReviewQueue()">Refresh</button>
+    </div>
+    <div id="reviewQueue">
+      <p style="color:#9ca3af;font-size:14px">No items pending review.</p>
+    </div>
+  </div>
+
+  <!-- Final Report -->
+  <div class="card" style="grid-column:1/-1" id="reportCard" style="display:none">
+    <h2>Final Review Report</h2>
+    <div id="reportContent"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let selectedFile = null;
+let activeTaskId = null;
+let pollInterval = null;
+
+function handleFileSelect(event) {
+  selectedFile = event.target.files[0];
+  if (selectedFile) {
+    document.getElementById('fileName').textContent = selectedFile.name;
+    document.getElementById('uploadBtn').disabled = false;
+  }
+}
+
+async function uploadAndRun() {
+  if (!selectedFile) return;
+  const btn = document.getElementById('uploadBtn');
+  btn.disabled = true;
+  setUploadStatus('<span class="spinner"></span> Uploading...');
+
+  const formData = new FormData();
+  formData.append('file', selectedFile);
+
+  try {
+    const res = await fetch('/documents/', { method: 'POST', body: formData });
+    if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Upload failed'); }
+    const data = await res.json();
+    activeTaskId = data.task_id;
+    setUploadStatus(`✓ Uploaded. Task ID: <code>${activeTaskId}</code>`);
+
+    // Start pipeline
+    const runRes = await fetch(`/pipeline/${activeTaskId}/run`, { method: 'POST' });
+    if (!runRes.ok) { const e = await runRes.json(); throw new Error(e.detail); }
+    showToast('Pipeline started!');
+    startPolling();
+  } catch (err) {
+    setUploadStatus(`❌ ${err.message}`);
+    btn.disabled = false;
+  }
+}
+
+function startPolling() {
+  if (pollInterval) clearInterval(pollInterval);
+  pollInterval = setInterval(pollStatus, 3000);
+  pollStatus();
+}
+
+async function pollStatus() {
+  if (!activeTaskId) return;
+  try {
+    const res = await fetch(`/pipeline/${activeTaskId}/status`);
+    const data = await res.json();
+    renderTaskStatus(data);
+
+    if (data.status === 'awaiting_review') {
+      loadReviewQueue();
+    }
+    if (data.status === 'completed') {
+      clearInterval(pollInterval);
+      loadReport();
+      loadReviewQueue();
+    }
+    if (data.status === 'failed' || data.status === 'dlq') {
+      clearInterval(pollInterval);
+    }
+  } catch (e) { /* ignore transient errors */ }
+}
+
+function renderTaskStatus(data) {
+  const stages = data.completed_stages || [];
+  const stageHtml = stages.map(s => `<span class="stage-chip">✓ ${s}</span>`).join('');
+  document.getElementById('taskStatus').innerHTML = `
+    <div class="task-row">
+      <span style="font-weight:600">Task</span>
+      <code style="font-size:12px">${data.task_id}</code>
+    </div>
+    <div class="task-row">
+      <span>Status</span>
+      <span class="status-badge status-${data.status}">${data.status.replace('_', ' ')}</span>
+    </div>
+    <div class="task-row">
+      <span>Current Stage</span>
+      <strong>${data.current_stage || '—'}</strong>
+    </div>
+    <div class="task-row">
+      <span>Retries</span>
+      <span>${data.retry_count}</span>
+    </div>
+    <div style="margin-top:12px">
+      <div style="font-size:12px;color:#6b7280;margin-bottom:6px">Completed stages:</div>
+      <div class="stage-list">${stageHtml || '<span style="color:#9ca3af;font-size:12px">none yet</span>'}</div>
+    </div>
+    ${data.status === 'awaiting_review' ? `
+      <div style="margin-top:16px;padding:12px;background:#fdf4ff;border-radius:8px;font-size:13px;color:#7e22ce">
+        ⏸ Pipeline paused — review items below, then click Resume.
+        <button class="btn btn-sm" style="margin-left:12px;background:#7e22ce" onclick="resumePipeline()">Resume Pipeline</button>
+      </div>` : ''}
+    ${data.error_message ? `<div style="margin-top:12px;color:#ef4444;font-size:13px">Error: ${data.error_message}</div>` : ''}
+  `;
+}
+
+async function loadReviewQueue() {
+  const res = await fetch('/review/pending');
+  const items = await res.json();
+  const el = document.getElementById('reviewQueue');
+  if (!items.length) {
+    el.innerHTML = '<p style="color:#9ca3af;font-size:14px">No items pending review.</p>';
+    return;
+  }
+  el.innerHTML = items.map(item => {
+    const conf = item.confidence;
+    const confClass = conf < 0.5 ? 'confidence-low' : conf < 0.75 ? 'confidence-mid' : 'confidence-high';
+    return `
+    <div class="review-item" id="item-${item.id}">
+      <div style="display:flex;justify-content:space-between">
+        <span class="field">${item.field_name}</span>
+        <span style="font-size:12px;color:#6b7280">confidence: ${(conf * 100).toFixed(0)}%</span>
+      </div>
+      <div class="confidence-bar"><div class="confidence-fill ${confClass}" style="width:${conf*100}%"></div></div>
+      <div class="ai-value"><strong>AI extracted:</strong> ${escapeHtml(item.ai_value)}</div>
+      <div style="font-size:12px;color:#6b7280;margin-top:4px;font-style:italic">Context: "${escapeHtml(item.context_excerpt.substring(0,200))}..."</div>
+      <textarea class="correction-input" id="correction-${item.id}" placeholder="Enter correction (leave blank to approve as-is)"></textarea>
+      <div class="review-actions">
+        <button class="btn btn-sm btn-success" onclick="submitReview('${item.id}', 'approved')">✓ Approve</button>
+        <button class="btn btn-sm btn-warn" onclick="submitReview('${item.id}', 'corrected')">✏ Correct</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function submitReview(itemId, decision) {
+  const correction = document.getElementById(`correction-${itemId}`).value.trim();
+  const body = {
+    status: decision,
+    reviewed_by: 'reviewer',
+    reviewed_value: correction || null,
+  };
+  if (decision === 'corrected' && !correction) {
+    showToast('Please enter a corrected value before submitting.');
+    return;
+  }
+  await fetch(`/review/${itemId}/decide`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  document.getElementById(`item-${itemId}`).remove();
+  showToast(`Item ${decision}.`);
+  const remaining = document.querySelectorAll('[id^="item-"]').length;
+  if (remaining === 0) {
+    document.getElementById('reviewQueue').innerHTML = '<p style="color:#10b981;font-size:14px">✓ All items reviewed. Click Resume Pipeline above.</p>';
+  }
+}
+
+async function resumePipeline() {
+  if (!activeTaskId) return;
+  await fetch(`/pipeline/${activeTaskId}/resume`, { method: 'POST' });
+  showToast('Pipeline resumed!');
+  startPolling();
+}
+
+async function loadReport() {
+  const res = await fetch(`/pipeline/${activeTaskId}/report`);
+  if (!res.ok) return;
+  const report = await res.json();
+  const card = document.getElementById('reportCard');
+  card.style.display = 'block';
+  document.getElementById('reportContent').innerHTML = `
+    <div style="display:flex;gap:16px;align-items:center;margin-bottom:16px">
+      <span class="risk-badge risk-${report.risk_level || 'LOW'}">${report.risk_level || 'N/A'} RISK</span>
+      <span style="font-size:14px;color:#6b7280">Score: ${report.risk_score || 0}/10</span>
+      <span style="font-size:12px;color:#9ca3af">${report.generated_at || ''}</span>
+    </div>
+    <h3 style="font-size:14px;font-weight:600;margin-bottom:8px">Executive Summary</h3>
+    <div class="report-box">${escapeHtml(report.executive_summary || '')}</div>
+    ${(report.risk_flags || []).length ? `
+    <h3 style="font-size:14px;font-weight:600;margin-top:20px;margin-bottom:8px">Risk Flags</h3>
+    ${report.risk_flags.map(f => `
+      <div class="flag-row">
+        <span class="status-badge status-${f.severity === 'CRITICAL' || f.severity === 'HIGH' ? 'failed' : 'pending'}" style="margin-right:8px">${f.severity}</span>
+        <strong>${f.clause}</strong>: ${f.issue}
+        <div style="color:#6b7280;font-size:12px;margin-top:4px">→ ${f.recommendation}</div>
+      </div>`).join('')}` : ''}
+  `;
+}
+
+function setUploadStatus(html) { document.getElementById('uploadStatus').innerHTML = html; }
+function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+loadReviewQueue();
+</script>
+</body>
+</html>
